@@ -1,0 +1,444 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Primitive Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Entity 1: MeiProfile Validation Blueprint (split into shallow helpers for CEL AST depth)
+    function isValidMeiProfileIdentity(data, userId) {
+      return data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId &&
+        data.cnpj is string && data.cnpj.size() == 14 && data.cnpj.matches('^[0-9]{14}$') &&
+        data.razaoSocial is string && data.razaoSocial.size() >= 2 && data.razaoSocial.size() <= 160 &&
+        data.nomeFantasia is string && data.nomeFantasia.size() <= 120 &&
+        data.inscricaoMunicipal is string && data.inscricaoMunicipal.size() <= 30 &&
+        data.cnaePrincipal is string && data.cnaePrincipal.size() <= 20 &&
+        data.atividadeDescricao is string && data.atividadeDescricao.size() <= 200;
+    }
+
+    function isValidMeiProfileAddressAndConfig(data) {
+      return data.municipio is string && data.municipio.size() >= 2 && data.municipio.size() <= 100 &&
+        data.uf is string && data.uf.size() == 2 && data.uf.matches('^[A-Z]{2}$') &&
+        data.codigoMunicipioIbge is string && data.codigoMunicipioIbge.size() == 7 && data.codigoMunicipioIbge.matches('^[0-9]{7}$') &&
+        data.cep is string && data.cep.size() <= 9 &&
+        data.logradouro is string && data.logradouro.size() <= 160 &&
+        data.numero is string && data.numero.size() <= 20 &&
+        data.bairro is string && data.bairro.size() <= 100 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.telefone is string && data.telefone.size() <= 25 &&
+        data.enquadramento in ['servicos', 'comercio', 'ambos', 'caminhoneiro'] &&
+        data.mesAberturaAno is number && data.mesAberturaAno >= 1 && data.mesAberturaAno <= 12 &&
+        data.proximoNumeroNfse is number && data.proximoNumeroNfse >= 1 &&
+        data.fiscalAmbiente in ['homologacao', 'producao'] &&
+        data.fiscalProvedor in ['sandbox_homologacao', 'emissor_nacional_direto', 'focus_nfe', 'enotas', 'plugnotas'] &&
+        data.certificadoA1Configurado is bool &&
+        data.certificadoA1Titular is string && data.certificadoA1Titular.size() <= 100 &&
+        data.certificadoA1Validade is string && data.certificadoA1Validade.size() <= 20 &&
+        data.lgpdConsentimentoEm is string && data.lgpdConsentimentoEm.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMeiProfile(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'cnpj', 'razaoSocial', 'nomeFantasia', 'inscricaoMunicipal',
+        'cnaePrincipal', 'atividadeDescricao', 'municipio', 'uf', 'codigoMunicipioIbge',
+        'cep', 'logradouro', 'numero', 'bairro', 'email', 'telefone',
+        'enquadramento', 'mesAberturaAno', 'proximoNumeroNfse',
+        'fiscalAmbiente', 'fiscalProvedor', 'certificadoA1Configurado',
+        'certificadoA1Titular', 'certificadoA1Validade', 'lgpdConsentimentoEm',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'cnpj', 'razaoSocial', 'nomeFantasia', 'inscricaoMunicipal',
+        'cnaePrincipal', 'atividadeDescricao', 'municipio', 'uf', 'codigoMunicipioIbge',
+        'cep', 'logradouro', 'numero', 'bairro', 'email', 'telefone',
+        'enquadramento', 'mesAberturaAno', 'proximoNumeroNfse',
+        'fiscalAmbiente', 'fiscalProvedor', 'certificadoA1Configurado',
+        'certificadoA1Titular', 'certificadoA1Validade', 'lgpdConsentimentoEm',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidMeiProfileIdentity(data, userId) &&
+      isValidMeiProfileAddressAndConfig(data);
+    }
+
+    // Entity 2: Client (Tomador) Validation Blueprint
+    function isValidClientFields(data, userId) {
+      return data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId &&
+        data.tipoDocumento in ['CNPJ', 'CPF'] &&
+        data.documento is string && data.documento.size() >= 11 && data.documento.size() <= 14 && data.documento.matches('^[0-9]{11,14}$') &&
+        data.nomeRazaoSocial is string && data.nomeRazaoSocial.size() >= 2 && data.nomeRazaoSocial.size() <= 160 &&
+        data.nomeFantasia is string && data.nomeFantasia.size() <= 120 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.telefone is string && data.telefone.size() <= 25 &&
+        data.cep is string && data.cep.size() <= 9 &&
+        data.logradouro is string && data.logradouro.size() <= 160 &&
+        data.numero is string && data.numero.size() <= 20 &&
+        data.complemento is string && data.complemento.size() <= 80 &&
+        data.bairro is string && data.bairro.size() <= 100 &&
+        data.municipio is string && data.municipio.size() <= 100 &&
+        data.uf is string && data.uf.size() <= 2 && data.uf.matches('^[A-Z]{0,2}$') &&
+        data.codigoMunicipioIbge is string && data.codigoMunicipioIbge.size() <= 7 &&
+        data.ultimoServicoDescricao is string && data.ultimoServicoDescricao.size() <= 500 &&
+        data.ultimoCodigoLc116 is string && data.ultimoCodigoLc116.size() <= 10 &&
+        data.ultimoValor is number && data.ultimoValor >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'tipoDocumento', 'documento', 'nomeRazaoSocial', 'nomeFantasia',
+        'email', 'telefone', 'cep', 'logradouro', 'numero', 'complemento',
+        'bairro', 'municipio', 'uf', 'codigoMunicipioIbge',
+        'ultimoServicoDescricao', 'ultimoCodigoLc116', 'ultimoValor', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'tipoDocumento', 'documento', 'nomeRazaoSocial', 'nomeFantasia',
+        'email', 'telefone', 'cep', 'logradouro', 'numero', 'complemento',
+        'bairro', 'municipio', 'uf', 'codigoMunicipioIbge',
+        'ultimoServicoDescricao', 'ultimoCodigoLc116', 'ultimoValor', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidClientFields(data, userId);
+    }
+
+    // Entity 3: Invoice Validation Blueprint (split into shallow helpers)
+    function isValidInvoiceCore(data, userId) {
+      return data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId &&
+        data.numeroNfse is number && data.numeroNfse >= 0 &&
+        data.serieDps is string && data.serieDps.size() >= 1 && data.serieDps.size() <= 10 &&
+        data.numeroDps is number && data.numeroDps >= 1 &&
+        data.chaveAcesso is string && data.chaveAcesso.size() <= 60 &&
+        data.codigoVerificacao is string && data.codigoVerificacao.size() <= 20 &&
+        data.status in ['draft', 'processing', 'authorized', 'error', 'cancelled'] &&
+        data.tipoDocumentoFiscal in ['NFSe', 'NFe', 'NFCe'] &&
+        data.ambiente in ['homologacao', 'producao'] &&
+        data.provedorFiscal in ['sandbox_homologacao', 'emissor_nacional_direto', 'focus_nfe', 'enotas', 'plugnotas'] &&
+        data.competencia is string && data.competencia.size() == 7 && data.competencia.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.dataEmissao is string && data.dataEmissao.size() <= 40;
+    }
+
+    function isValidInvoicePartiesAndAmounts(data) {
+      return data.tomadorId is string && data.tomadorId.size() <= 128 &&
+        data.tomadorTipoDoc in ['CNPJ', 'CPF'] &&
+        data.tomadorDocumento is string && data.tomadorDocumento.size() >= 11 && data.tomadorDocumento.size() <= 14 && data.tomadorDocumento.matches('^[0-9]{11,14}$') &&
+        data.tomadorNome is string && data.tomadorNome.size() >= 2 && data.tomadorNome.size() <= 160 &&
+        data.tomadorEmail is string && data.tomadorEmail.size() <= 160 &&
+        data.tomadorEndereco is string && data.tomadorEndereco.size() <= 240 &&
+        data.tomadorMunicipio is string && data.tomadorMunicipio.size() <= 100 &&
+        data.tomadorUf is string && data.tomadorUf.size() <= 2 &&
+        data.codigoLc116 is string && data.codigoLc116.size() <= 10 &&
+        data.codigoNbs is string && data.codigoNbs.size() <= 20 &&
+        data.atividadeTitulo is string && data.atividadeTitulo.size() <= 160 &&
+        data.discriminacao is string && data.discriminacao.size() >= 5 && data.discriminacao.size() <= 2000 &&
+        data.valorServicos is number && data.valorServicos > 0 &&
+        data.descontoIncondicionado is number && data.descontoIncondicionado >= 0 &&
+        data.aliquotaIss is number && data.aliquotaIss >= 0 && data.aliquotaIss <= 5 &&
+        data.issRetido is bool &&
+        data.inssRetido is bool &&
+        data.valorIssRetido is number && data.valorIssRetido >= 0 &&
+        data.valorInssRetido is number && data.valorInssRetido >= 0 &&
+        data.valorLiquido is number && data.valorLiquido >= 0;
+    }
+
+    function isValidInvoiceTaxAndAudit(data) {
+      return data.ibsCbsModo in ['dispensado_mei', 'transicao_2026', 'destaque_manual'] &&
+        data.finNFSe in ['0', '1', '2'] &&
+        data.cIndOp is string && data.cIndOp.size() <= 10 &&
+        data.cstIbsCbs is string && data.cstIbsCbs.size() <= 6 &&
+        data.cClassTrib is string && data.cClassTrib.size() <= 10 &&
+        data.aliquotaIbs is number && data.aliquotaIbs >= 0 && data.aliquotaIbs <= 30 &&
+        data.aliquotaCbs is number && data.aliquotaCbs >= 0 && data.aliquotaCbs <= 30 &&
+        data.valorIbs is number && data.valorIbs >= 0 &&
+        data.valorCbs is number && data.valorCbs >= 0 &&
+        data.erroCodigo is string && data.erroCodigo.size() <= 40 &&
+        data.erroMensagemOriginal is string && data.erroMensagemOriginal.size() <= 500 &&
+        data.erroTraduzido is string && data.erroTraduzido.size() <= 500 &&
+        data.erroSugestao is string && data.erroSugestao.size() <= 500 &&
+        data.xmlRetencaoAte is string && data.xmlRetencaoAte.size() <= 20 &&
+        data.xmlHashSha256 is string && data.xmlHashSha256.size() <= 128 &&
+        data.cancelamentoMotivo is string && data.cancelamentoMotivo.size() <= 300 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvoice(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'numeroNfse', 'serieDps', 'numeroDps', 'chaveAcesso', 'codigoVerificacao',
+        'status', 'tipoDocumentoFiscal', 'ambiente', 'provedorFiscal',
+        'competencia', 'dataEmissao', 'tomadorId', 'tomadorTipoDoc', 'tomadorDocumento',
+        'tomadorNome', 'tomadorEmail', 'tomadorEndereco', 'tomadorMunicipio', 'tomadorUf',
+        'codigoLc116', 'codigoNbs', 'atividadeTitulo', 'discriminacao',
+        'valorServicos', 'descontoIncondicionado', 'aliquotaIss', 'issRetido', 'inssRetido',
+        'valorIssRetido', 'valorInssRetido', 'valorLiquido',
+        'ibsCbsModo', 'finNFSe', 'cIndOp', 'cstIbsCbs', 'cClassTrib',
+        'aliquotaIbs', 'aliquotaCbs', 'valorIbs', 'valorCbs',
+        'erroCodigo', 'erroMensagemOriginal', 'erroTraduzido', 'erroSugestao',
+        'xmlRetencaoAte', 'xmlHashSha256',
+        'cancelamentoMotivo', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'numeroNfse', 'serieDps', 'numeroDps', 'chaveAcesso', 'codigoVerificacao',
+        'status', 'tipoDocumentoFiscal', 'ambiente', 'provedorFiscal',
+        'competencia', 'dataEmissao', 'tomadorId', 'tomadorTipoDoc', 'tomadorDocumento',
+        'tomadorNome', 'tomadorEmail', 'tomadorEndereco', 'tomadorMunicipio', 'tomadorUf',
+        'codigoLc116', 'codigoNbs', 'atividadeTitulo', 'discriminacao',
+        'valorServicos', 'descontoIncondicionado', 'aliquotaIss', 'issRetido', 'inssRetido',
+        'valorIssRetido', 'valorInssRetido', 'valorLiquido',
+        'ibsCbsModo', 'finNFSe', 'cIndOp', 'cstIbsCbs', 'cClassTrib',
+        'aliquotaIbs', 'aliquotaCbs', 'valorIbs', 'valorCbs',
+        'erroCodigo', 'erroMensagemOriginal', 'erroTraduzido', 'erroSugestao',
+        'xmlRetencaoAte', 'xmlHashSha256',
+        'cancelamentoMotivo', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidInvoiceCore(data, userId) &&
+      isValidInvoicePartiesAndAmounts(data) &&
+      isValidInvoiceTaxAndAudit(data);
+    }
+
+    // Entity 4: DasGuide Validation Blueprint
+    function isValidDasGuide(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'competencia', 'ano', 'mes', 'valor', 'vencimento',
+        'status', 'dataPagamento', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'competencia', 'ano', 'mes', 'valor', 'vencimento',
+        'status', 'dataPagamento', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId &&
+      data.competencia is string && data.competencia.size() == 7 && data.competencia.matches('^[0-9]{4}-[0-9]{2}$') &&
+      data.ano is number && data.ano >= 2020 && data.ano <= 2099 &&
+      data.mes is number && data.mes >= 1 && data.mes <= 12 &&
+      data.valor is number && data.valor > 0 &&
+      data.vencimento is string && data.vencimento.size() <= 20 &&
+      data.status in ['pending', 'paid'] &&
+      data.dataPagamento is string && data.dataPagamento.size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Entity 5: CatalogItem (Serviços e Produtos Favoritos) Validation Blueprint
+    function isValidCatalogItem(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'tipoItem', 'titulo', 'descricao', 'valorPadrao',
+        'cnaeRelacionado', 'codigoLc116', 'codigoNbs', 'codigoNcm', 'cfop',
+        'csosn', 'aliquotaIss', 'cIndOpSugerido', 'cClassTribSugerido',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'tipoItem', 'titulo', 'descricao', 'valorPadrao',
+        'cnaeRelacionado', 'codigoLc116', 'codigoNbs', 'codigoNcm', 'cfop',
+        'csosn', 'aliquotaIss', 'cIndOpSugerido', 'cClassTribSugerido',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId &&
+      data.tipoItem in ['servico', 'mercadoria'] &&
+      data.titulo is string && data.titulo.size() >= 2 && data.titulo.size() <= 120 &&
+      data.descricao is string && data.descricao.size() <= 1000 &&
+      data.valorPadrao is number && data.valorPadrao >= 0 &&
+      data.cnaeRelacionado is string && data.cnaeRelacionado.size() <= 20 &&
+      data.codigoLc116 is string && data.codigoLc116.size() <= 10 &&
+      data.codigoNbs is string && data.codigoNbs.size() <= 20 &&
+      data.codigoNcm is string && data.codigoNcm.size() <= 12 &&
+      data.cfop is string && data.cfop.size() <= 10 &&
+      data.csosn is string && data.csosn.size() <= 10 &&
+      data.aliquotaIss is number && data.aliquotaIss >= 0 && data.aliquotaIss <= 5 &&
+      data.cIndOpSugerido is string && data.cIndOpSugerido.size() <= 10 &&
+      data.cClassTribSugerido is string && data.cClassTribSugerido.size() <= 10 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Entity 6: AuditLog (Append-only Security & LGPD Trail) Validation Blueprint
+    function isValidAuditLog(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'acao', 'recurso', 'detalhes', 'ambiente', 'criadoEm', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'acao', 'recurso', 'detalhes', 'ambiente', 'criadoEm', 'createdAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId &&
+      data.acao is string && data.acao.size() >= 2 && data.acao.size() <= 60 &&
+      data.recurso is string && data.recurso.size() >= 2 && data.recurso.size() <= 60 &&
+      data.detalhes is string && data.detalhes.size() <= 300 &&
+      data.ambiente in ['homologacao', 'producao'] &&
+      data.criadoEm is string && data.criadoEm.size() <= 40 &&
+      data.createdAt is timestamp;
+    }
+
+    // User-scoped MEI Profile
+    match /users/{userId}/profile/{docId} {
+      allow get: if isValidId(userId) && docId == 'mei' && isOwner(userId);
+      allow create: if isValidId(userId) && docId == 'mei' && isOwner(userId) &&
+        isValidMeiProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && docId == 'mei' && isOwner(userId) &&
+        isValidMeiProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'cnpj', 'razaoSocial', 'nomeFantasia', 'inscricaoMunicipal',
+          'cnaePrincipal', 'atividadeDescricao', 'municipio', 'uf', 'codigoMunicipioIbge',
+          'cep', 'logradouro', 'numero', 'bairro', 'email', 'telefone',
+          'enquadramento', 'mesAberturaAno', 'proximoNumeroNfse',
+          'fiscalAmbiente', 'fiscalProvedor', 'certificadoA1Configurado',
+          'certificadoA1Titular', 'certificadoA1Validade', 'lgpdConsentimentoEm',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && docId == 'mei' && isOwner(userId);
+    }
+
+    // User-scoped Clients (Tomadores)
+    match /users/{userId}/clients/{clientId} {
+      allow get: if isValidId(userId) && isValidId(clientId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(clientId) && isOwner(userId) &&
+        isValidClient(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(clientId) && isOwner(userId) &&
+        isValidClient(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'tipoDocumento', 'documento', 'nomeRazaoSocial', 'nomeFantasia',
+          'email', 'telefone', 'cep', 'logradouro', 'numero', 'complemento',
+          'bairro', 'municipio', 'uf', 'codigoMunicipioIbge',
+          'ultimoServicoDescricao', 'ultimoCodigoLc116', 'ultimoValor', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(clientId) && isOwner(userId);
+    }
+
+    // User-scoped Catalog (Serviços e Produtos Favoritos)
+    match /users/{userId}/catalog/{itemId} {
+      allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(itemId) && isOwner(userId) &&
+        isValidCatalogItem(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(itemId) && isOwner(userId) &&
+        isValidCatalogItem(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'tipoItem', 'titulo', 'descricao', 'valorPadrao',
+          'cnaeRelacionado', 'codigoLc116', 'codigoNbs', 'codigoNcm', 'cfop',
+          'csosn', 'aliquotaIss', 'cIndOpSugerido', 'cClassTribSugerido', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+    }
+
+    // User-scoped Invoices (NFS-e / NF-e / NFC-e) with Action-Based Updates and Terminal State Locking
+    match /users/{userId}/invoices/{invoiceId} {
+      allow get: if isValidId(userId) && isValidId(invoiceId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(invoiceId) && isOwner(userId) &&
+        isValidInvoice(incoming(), userId) &&
+        incoming().status in ['draft', 'processing', 'authorized', 'error'] &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(invoiceId) && isOwner(userId) &&
+        isValidInvoice(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().status != 'cancelled' && (
+          (existing().status in ['draft', 'error'] &&
+           incoming().status in ['draft', 'processing', 'authorized', 'error'] &&
+           incoming().diff(existing()).affectedKeys().hasOnly([
+             'numeroNfse', 'serieDps', 'numeroDps', 'chaveAcesso', 'codigoVerificacao',
+             'status', 'tipoDocumentoFiscal', 'ambiente', 'provedorFiscal',
+             'competencia', 'dataEmissao', 'tomadorId', 'tomadorTipoDoc', 'tomadorDocumento',
+             'tomadorNome', 'tomadorEmail', 'tomadorEndereco', 'tomadorMunicipio', 'tomadorUf',
+             'codigoLc116', 'codigoNbs', 'atividadeTitulo', 'discriminacao',
+             'valorServicos', 'descontoIncondicionado', 'aliquotaIss', 'issRetido', 'inssRetido',
+             'valorIssRetido', 'valorInssRetido', 'valorLiquido',
+             'ibsCbsModo', 'finNFSe', 'cIndOp', 'cstIbsCbs', 'cClassTrib',
+             'aliquotaIbs', 'aliquotaCbs', 'valorIbs', 'valorCbs',
+             'erroCodigo', 'erroMensagemOriginal', 'erroTraduzido', 'erroSugestao',
+             'xmlRetencaoAte', 'xmlHashSha256', 'updatedAt'
+           ])) ||
+          (existing().status == 'processing' &&
+           incoming().status in ['authorized', 'error'] &&
+           incoming().diff(existing()).affectedKeys().hasOnly([
+             'status', 'numeroNfse', 'chaveAcesso', 'codigoVerificacao', 'dataEmissao',
+             'erroCodigo', 'erroMensagemOriginal', 'erroTraduzido', 'erroSugestao',
+             'xmlRetencaoAte', 'xmlHashSha256', 'updatedAt'
+           ])) ||
+          (existing().status == 'authorized' &&
+           incoming().status == 'cancelled' &&
+           incoming().cancelamentoMotivo.size() >= 5 &&
+           incoming().diff(existing()).affectedKeys().hasOnly([
+             'status', 'cancelamentoMotivo', 'updatedAt'
+           ]))
+        );
+      allow delete: if isValidId(userId) && isValidId(invoiceId) && isOwner(userId) &&
+        existing().status in ['draft', 'error'];
+    }
+
+    // User-scoped Monthly DAS Guides
+    match /users/{userId}/das/{dasId} {
+      allow get: if isValidId(userId) && isValidId(dasId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(dasId) && isOwner(userId) &&
+        isValidDasGuide(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(dasId) && isOwner(userId) &&
+        isValidDasGuide(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().competencia == existing().competencia &&
+        incoming().ano == existing().ano &&
+        incoming().mes == existing().mes &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'dataPagamento', 'valor', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(dasId) && isOwner(userId);
+    }
+
+    // User-scoped Audit Logs (Immutable updates; owner-only read/create/LGPD delete)
+    match /users/{userId}/auditLogs/{logId} {
+      allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(logId) && isOwner(userId) &&
+        isValidAuditLog(incoming(), userId) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+    }
+  }
+}

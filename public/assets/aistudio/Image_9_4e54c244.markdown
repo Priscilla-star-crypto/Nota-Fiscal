@@ -1,0 +1,226 @@
+---
+name: Emitente MEI Moderno
+colors:
+  surface: '#f8f9ff'
+  surface-dim: '#cbdbf5'
+  surface-bright: '#f8f9ff'
+  surface-container-lowest: '#ffffff'
+  surface-container-low: '#eff4ff'
+  surface-container: '#e5eeff'
+  surface-container-high: '#dce9ff'
+  surface-container-highest: '#d3e4fe'
+  on-surface: '#0b1c30'
+  on-surface-variant: '#3d4a42'
+  inverse-surface: '#213145'
+  inverse-on-surface: '#eaf1ff'
+  outline: '#6d7a72'
+  outline-variant: '#bccac0'
+  surface-tint: '#006c4a'
+  primary: '#006948'
+  on-primary: '#ffffff'
+  primary-container: '#00855d'
+  on-primary-container: '#f5fff7'
+  inverse-primary: '#68dba9'
+  secondary: '#545f73'
+  on-secondary: '#ffffff'
+  secondary-container: '#d5e0f8'
+  on-secondary-container: '#586377'
+  tertiary: '#006947'
+  on-tertiary: '#ffffff'
+  tertiary-container: '#00855b'
+  on-tertiary-container: '#f5fff6'
+  error: '#ba1a1a'
+  on-error: '#ffffff'
+  error-container: '#ffdad6'
+  on-error-container: '#93000a'
+  primary-fixed: '#85f8c4'
+  primary-fixed-dim: '#68dba9'
+  on-primary-fixed: '#002114'
+  on-primary-fixed-variant: '#005137'
+  secondary-fixed: '#d8e3fb'
+  secondary-fixed-dim: '#bcc7de'
+  on-secondary-fixed: '#111c2d'
+  on-secondary-fixed-variant: '#3c475a'
+  tertiary-fixed: '#6ffbbe'
+  tertiary-fixed-dim: '#4edea3'
+  on-tertiary-fixed: '#002113'
+  on-tertiary-fixed-variant: '#005236'
+  background: '#f8f9ff'
+  on-background: '#0b1c30'
+  surface-variant: '#d3e4fe'
+typography:
+  headline-xl:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 2.25rem
+    fontWeight: '700'
+    lineHeight: 2.75rem
+    letterSpacing: -0.03em
+  headline-xl-mobile:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 1.75rem
+    fontWeight: '700'
+    lineHeight: 2.25rem
+    letterSpacing: -0.02em
+  headline-lg:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 1.5rem
+    fontWeight: '600'
+    lineHeight: 2rem
+    letterSpacing: -0.02em
+  headline-lg-mobile:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 1.25rem
+    fontWeight: '600'
+    lineHeight: 1.75rem
+    letterSpacing: -0.01em
+  headline-sm:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 1.125rem
+    fontWeight: '600'
+    lineHeight: 1.5rem
+    letterSpacing: -0.01em
+  body-lg:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 1rem
+    fontWeight: '400'
+    lineHeight: 1.5rem
+    letterSpacing: 0em
+  body-md:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 0.875rem
+    fontWeight: '400'
+    lineHeight: 1.375rem
+    letterSpacing: 0em
+  body-sm:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 0.75rem
+    fontWeight: '400'
+    lineHeight: 1.125rem
+    letterSpacing: 0.01em
+  label-lg:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 0.875rem
+    fontWeight: '600'
+    lineHeight: 1.25rem
+    letterSpacing: 0.01em
+  label-md:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 0.75rem
+    fontWeight: '600'
+    lineHeight: 1rem
+    letterSpacing: 0.02em
+  label-sm:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 0.6875rem
+    fontWeight: '600'
+    lineHeight: 0.875rem
+    letterSpacing: 0.03em
+rounded:
+  sm: 0.25rem
+  DEFAULT: 0.5rem
+  md: 0.75rem
+  lg: 1rem
+  xl: 1.5rem
+  full: 9999px
+spacing:
+  gutter: 1rem
+  margin: 1rem
+  space-xs: 0.25rem
+  space-sm: 0.5rem
+  space-md: 1rem
+  space-lg: 1.5rem
+  space-xl: 2rem
+---
+
+## Brand & Style
+
+### Personality & Tone
+O design system foi concebido para transformar a fricção tributária do Microempreendedor Individual (MEI) em uma experiência de alívio, clareza e celebração de faturamento. A identidade equilibra a precisão de um serviço financeiro regulado com o calor humano de um parceiro de trabalho diário. É ágil sem parecer descuidado, institucional sem rigidez governamental, e direto ao ponto para quem trabalha em trânsito e opera com uma só mão.
+
+### Target Audience
+Autônomos, prestadores de serviços, criadores e microempresários brasileiros habituados ao fluxo fluido de neobancos (como Nubank e Cora), que realizam suas emissões fiscais pelo smartphone em intervalos curtos entre atendimentos.
+
+### Design Movement: Modern Warm Fintech
+A estética adota uma fusão de minimalismo acolhedor com superfícies tácteis suaves:
+- Fundos limpos com leve matiz quente (off-white com subtom areia/creme suave) que eliminam a frieza do branco hospitalar.
+- Cards elevados por luz ambiente sutil, prescindindo de linhas pesadas ou caixas pretas punitivas.
+- Hierarquia estrita com microdados legíveis e números em destaque expressivo.
+- Feedback tátil imediato com transições confortáveis e áreas de toque mínimas de 48px para ergonomia em telas de 360px a 430px de largura.
+
+## Colors
+
+### Hierarchy & Role Distribution
+- **Primária (#059669 - Esmeralda Confiável):** Destinada às ações definitivas de sucesso e avanço: emissão da NFS-e, confirmação de valores, chave de ação principal e indicadores de pagamento recebido. Transmite solidez monetária e regularidade fiscal sem a agressividade de tons neon.
+- **Secundária (#1E293B - Azul Noturno / Marinho Profundo):** Atua como âncora estrutural para títulos, barras de navegação primárias, saldos acumulados e cartões de extrato fiscal. Garante contraste regulamentar estrito e autoridade contábil.
+- **Terciária (#10B981 - Esmeralda Vibrante):** Usada em badges de "Nota Autorizada", micro-recompensas, gráficos de crescimento de faturamento MEI e estados ativos focados.
+- **Neutros Quentes & Superfícies:**
+  - Base de Canvas: `#F8FAFC` com transição para `#F1F5F9`.
+  - Superfícies Elevadas (Cards): `#FFFFFF`.
+  - Neutro de Leitura Secundária: `#64748B` para metadados (CNPJ do tomador, código de serviço LC 116, alíquotas).
+  - Alerta Fiscal & Prazos: `#D97706` (Avisos de DAS e retenções) e `#E11D48` (Rejeições de SEFAZ e notas canceladas).
+
+## Typography
+
+### Rules & Application
+- **Família Unificada:** O design system adota a **Plus Jakarta Sans** para todos os níveis hierárquicos. Sua geometria amigável com curvas abertas e terminais generosos neutraliza a sensação de rigidez fiscal de formulários de impostos, sem sacrificar a precisão numérica.
+- **Valores Monetários & R$:** Dígitos utilizam alinhamento tabular (`font-variant-numeric: tabular-nums`) para evitar trepidação em listas de extrato e somatórios de impostos.
+- **Escala Mobile Adaptativa:** Títulos principais reduzem proporcionalmente em telas compactas (até 390px) para acomodar a visualização de valores monetários de 5 dígitos sem quebra de linha forçada.
+
+## Layout & Spacing
+
+### Layout Philosophy
+Abordagem estritamente **mobile-first**, baseada em um modelo de coluna única com conteúdo empilhado orientado pelo polegar (*Thumb Zone*). A ancoragem das ações críticas reside invariavelmente na porção inferior da tela (`Bottom Sheet` ou `Floating Bottom Bar`).
+
+### Grid & Breakpoints
+- **Mobile (Base 360px - 430px):** 4 colunas fluidas, gutter de `1rem` (16px), margens de tela de `1rem` (16px).
+- **Tablet (600px - 840px):** 8 colunas centralizadas com largura máxima de conteúdo fixada em 560px para preservar o conforto de preenchimento rápido tipo modal.
+- **Área Segura do Polegar:** Todos os botões primários de ação ("Emitir Agora", "Compartilhar PDF") devem repousar a no mínimo 16px acima do safe-area-inset-bottom do dispositivo.
+
+## Elevation & Depth
+
+### Tonal Hierarchy & Ambient Shadows
+A profundidade não utiliza sombras escuras ou bordas industriais. A distinção de camadas fundamenta-se em contraste de superfícies e sombras difusas tingidas com azul marinho:
+
+- **Nível 0 (Canvas Base):** `#F8FAFC` — plano de fundo geral.
+- **Nível 1 (Cards Padrão de Serviço/Cliente):** `#FFFFFF` com sombra ambiente: `0px 4px 20px -2px rgba(30, 41, 59, 0.05)`, com contorno sutil em linha fantasma de 1px com opacidade baixa (`rgba(226, 232, 240, 0.8)`).
+- **Nível 2 (Bottom Sheets, Cards Selecionados):** `#FFFFFF` com `0px 12px 32px -4px rgba(30, 41, 59, 0.10)`.
+- **Nível 3 (Modais Críticos & Toasts de Transmissão SEFAZ):** `#FFFFFF` com `0px 20px 40px -6px rgba(5, 150, 105, 0.16)`. O leve tom esmeralda na dispersão reforça segurança na autorização da nota.
+
+## Shapes
+
+### Shape Language
+Adota-se uma curvatura orgânica e acolhedora (`roundedness: 2`, com extensões de `rounded-2xl` para invólucros maiores):
+- **Botões e Campos de Texto:** Raio de 0.75rem (12px) a 1rem (16px) para oferecer sensação de toque macio e seguro sob a polpa do dedo.
+- **Cards e Painéis:** 1rem (16px) a 1.5rem (24px) nas quinas externas.
+- **Bottom Sheets:** Apenas cantos superiores arredondados em 1.5rem (24px), garantindo transição natural que evoca uma folha fiscal sendo puxada para conferência.
+- **Chips e Tags de Status:** Raio total tipo pílula (9999px) para sinalização instantânea de estado (ex: "Emitida", "Rascunho", "Cancelada").
+
+## Components
+
+### 1. Botões (Buttons)
+- **Primary Action (Emitir / Confirmar):** Altura fixa de 52px a 56px para touch-target impecável. Fundo `#059669`, texto branco com peso semi-bold (`label-lg`), cantos arredondados de 16px. Estado pressed reduz a escala em 0.98 com feedback tátil (haptic).
+- **Secondary Action (Salvar Rascunho):** Fundo suave em tom esmeralda pastel (`#ECFDF5`), texto `#059669`.
+- **Ghost/Tertiary (Ver Detalhes Tributários):** Sem fundo, texto sublinhado suave em `#64748B`.
+
+### 2. Cards de Emissão & Clientes
+- **Container:** Fundo branco puro sobre o canvas `#F8FAFC`, bordas com raio de 16px a 20px (`rounded-2xl`), preenchimento interno com `space-md` ou `space-lg`.
+- **Card de Tomador (Cliente Recorrente):** Avatar com iniciais em fundo azul suave, seguido por Razão Social/Nome, CPF/CNPJ mascarado e atalho de 1 toque para replicar última nota.
+
+### 3. Campos de Entrada (Input Fields)
+- **Input de Moeda (Valor da Nota):** Destaque centralizado ou alinhado à esquerda com tipografia `headline-xl-mobile`, prefixo "R$" fixo em cinza neutro e números preenchidos em `#1E293B`.
+- **Campos de Formulário:** Altura mínima de 52px, rótulo flutuante limpo, borda sutil de 1.5px em `#E2E8F0` que transmuta para `#059669` com anel de foco suave de 3px em 20% de opacidade no estado ativo.
+- **Busca Rápida de Atividades (CNAE / Item LC 116):** Campo com busca preditiva amigável traduzindo jargões técnicos fiscais para termos populares (ex: "Desenvolvimento de Software" em vez de apenas código numérico).
+
+### 4. Chips de Status & Filtros
+- **Formato:** Pílula (altura de 32px), tipografia `label-sm`.
+- **NFS-e Autorizada:** Fundo `#DEF7EC`, texto `#03543F`, ícone de checkmark.
+- **Em Processamento:** Fundo `#FEF3C7`, texto `#92400E`.
+- **Filtros Rápidos de Mês:** Seletores de rolagem horizontal desobstruída com feedback visual ativo em `#1E293B` preenchido.
+
+### 5. Checkboxes e Seletores Rápidos
+- **Área de Toque:** Mínimo de 48x48px com elemento visual central de 22x22px e quinas de 6px.
+- **Retenção de Tributos (ISS / INSS):** Toggles estilo switch arredondados com confirmação visual clara para evitar erro acidental de bitributação pelo MEI.
+
+### 6. Componentes Especializados
+- **Termômetro do Limite Anual MEI:** Barra de progresso contínua com cantos arredondados indicando o teto de faturamento anual acumulado, alternando gradualmente de `#059669` para `#D97706` quando o limite de 80% for atingido.
+- **Drawer de Confirmação Rápida:** Resumo pré-emissão com dados-chave (Tomador, Valor Líquido, Impostos Destacados) em tipografia legível e botão deslizante ou de pressão sustentada para evitar disparos não intencionais à prefeitura.

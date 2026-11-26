@@ -1,0 +1,553 @@
+{
+  "entities": {
+    "MeiProfile": {
+      "title": "MeiProfile",
+      "description": "Dados cadastrais e fiscais do Microempreendedor Individual (Prestador).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cnpj": {
+          "type": "string",
+          "minLength": 14,
+          "maxLength": 14,
+          "pattern": "^[0-9]{14}$"
+        },
+        "razaoSocial": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "nomeFantasia": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "inscricaoMunicipal": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "cnaePrincipal": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "atividadeDescricao": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "municipio": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "uf": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$"
+        },
+        "codigoMunicipioIbge": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{7}$"
+        },
+        "cep": {
+          "type": "string",
+          "maxLength": 9
+        },
+        "logradouro": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "numero": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "bairro": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "telefone": {
+          "type": "string",
+          "maxLength": 25
+        },
+        "enquadramento": {
+          "type": "string",
+          "enum": ["servicos", "comercio", "ambos", "caminhoneiro"]
+        },
+        "mesAberturaAno": {
+          "type": "number"
+        },
+        "proximoNumeroNfse": {
+          "type": "number"
+        },
+        "fiscalAmbiente": {
+          "type": "string",
+          "enum": ["homologacao", "producao"]
+        },
+        "fiscalProvedor": {
+          "type": "string",
+          "enum": [
+            "sandbox_homologacao",
+            "emissor_nacional_direto",
+            "focus_nfe",
+            "enotas",
+            "plugnotas"
+          ]
+        },
+        "certificadoA1Configurado": {
+          "type": "boolean"
+        },
+        "certificadoA1Titular": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "certificadoA1Validade": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "lgpdConsentimentoEm": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "cnpj",
+        "razaoSocial",
+        "nomeFantasia",
+        "inscricaoMunicipal",
+        "cnaePrincipal",
+        "atividadeDescricao",
+        "municipio",
+        "uf",
+        "codigoMunicipioIbge",
+        "cep",
+        "logradouro",
+        "numero",
+        "bairro",
+        "email",
+        "telefone",
+        "enquadramento",
+        "mesAberturaAno",
+        "proximoNumeroNfse",
+        "fiscalAmbiente",
+        "fiscalProvedor",
+        "certificadoA1Configurado",
+        "certificadoA1Titular",
+        "certificadoA1Validade",
+        "lgpdConsentimentoEm",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Tomador de serviço (cliente recorrente CPF ou CNPJ).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tipoDocumento": {
+          "type": "string",
+          "enum": ["CNPJ", "CPF"]
+        },
+        "documento": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 14,
+          "pattern": "^[0-9]{11,14}$"
+        },
+        "nomeRazaoSocial": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "nomeFantasia": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "telefone": {
+          "type": "string",
+          "maxLength": 25
+        },
+        "cep": {
+          "type": "string",
+          "maxLength": 9
+        },
+        "logradouro": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "numero": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "complemento": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "bairro": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "municipio": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "uf": {
+          "type": "string",
+          "maxLength": 2,
+          "pattern": "^[A-Z]{0,2}$"
+        },
+        "codigoMunicipioIbge": {
+          "type": "string",
+          "maxLength": 7
+        },
+        "ultimoServicoDescricao": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "ultimoCodigoLc116": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "ultimoValor": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "tipoDocumento",
+        "documento",
+        "nomeRazaoSocial",
+        "nomeFantasia",
+        "email",
+        "telefone",
+        "cep",
+        "logradouro",
+        "numero",
+        "complemento",
+        "bairro",
+        "municipio",
+        "uf",
+        "codigoMunicipioIbge",
+        "ultimoServicoDescricao",
+        "ultimoCodigoLc116",
+        "ultimoValor",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Nota Fiscal de Serviço Eletrônica (NFS-e Padrão Nacional + campos IBS/CBS NT 009/2026) emitida pelo MEI.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "numeroNfse": { "type": "number" },
+        "serieDps": { "type": "string", "maxLength": 10 },
+        "numeroDps": { "type": "number" },
+        "chaveAcesso": { "type": "string", "maxLength": 60 },
+        "codigoVerificacao": { "type": "string", "maxLength": 20 },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "processing", "authorized", "error", "cancelled"]
+        },
+        "tipoDocumentoFiscal": {
+          "type": "string",
+          "enum": ["NFSe", "NFe", "NFCe"]
+        },
+        "ambiente": {
+          "type": "string",
+          "enum": ["homologacao", "producao"]
+        },
+        "provedorFiscal": {
+          "type": "string",
+          "enum": [
+            "sandbox_homologacao",
+            "emissor_nacional_direto",
+            "focus_nfe",
+            "enotas",
+            "plugnotas"
+          ]
+        },
+        "competencia": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "dataEmissao": { "type": "string", "maxLength": 40 },
+        "tomadorId": { "type": "string", "maxLength": 128 },
+        "tomadorTipoDoc": { "type": "string", "enum": ["CNPJ", "CPF"] },
+        "tomadorDocumento": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 14,
+          "pattern": "^[0-9]{11,14}$"
+        },
+        "tomadorNome": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "tomadorEmail": { "type": "string", "maxLength": 160 },
+        "tomadorEndereco": { "type": "string", "maxLength": 240 },
+        "tomadorMunicipio": { "type": "string", "maxLength": 100 },
+        "tomadorUf": { "type": "string", "maxLength": 2 },
+        "codigoLc116": { "type": "string", "maxLength": 10 },
+        "codigoNbs": { "type": "string", "maxLength": 20 },
+        "atividadeTitulo": { "type": "string", "maxLength": 160 },
+        "discriminacao": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "valorServicos": { "type": "number" },
+        "descontoIncondicionado": { "type": "number" },
+        "aliquotaIss": { "type": "number" },
+        "issRetido": { "type": "boolean" },
+        "inssRetido": { "type": "boolean" },
+        "valorIssRetido": { "type": "number" },
+        "valorInssRetido": { "type": "number" },
+        "valorLiquido": { "type": "number" },
+        "ibsCbsModo": {
+          "type": "string",
+          "enum": ["dispensado_mei", "transicao_2026", "destaque_manual"]
+        },
+        "finNFSe": { "type": "string", "enum": ["0", "1", "2"] },
+        "cIndOp": { "type": "string", "maxLength": 10 },
+        "cstIbsCbs": { "type": "string", "maxLength": 6 },
+        "cClassTrib": { "type": "string", "maxLength": 10 },
+        "aliquotaIbs": { "type": "number" },
+        "aliquotaCbs": { "type": "number" },
+        "valorIbs": { "type": "number" },
+        "valorCbs": { "type": "number" },
+        "erroCodigo": { "type": "string", "maxLength": 40 },
+        "erroMensagemOriginal": { "type": "string", "maxLength": 500 },
+        "erroTraduzido": { "type": "string", "maxLength": 500 },
+        "erroSugestao": { "type": "string", "maxLength": 500 },
+        "xmlRetencaoAte": { "type": "string", "maxLength": 20 },
+        "xmlHashSha256": { "type": "string", "maxLength": 128 },
+        "cancelamentoMotivo": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "numeroNfse",
+        "serieDps",
+        "numeroDps",
+        "chaveAcesso",
+        "codigoVerificacao",
+        "status",
+        "tipoDocumentoFiscal",
+        "ambiente",
+        "provedorFiscal",
+        "competencia",
+        "dataEmissao",
+        "tomadorId",
+        "tomadorTipoDoc",
+        "tomadorDocumento",
+        "tomadorNome",
+        "tomadorEmail",
+        "tomadorEndereco",
+        "tomadorMunicipio",
+        "tomadorUf",
+        "codigoLc116",
+        "codigoNbs",
+        "atividadeTitulo",
+        "discriminacao",
+        "valorServicos",
+        "descontoIncondicionado",
+        "aliquotaIss",
+        "issRetido",
+        "inssRetido",
+        "valorIssRetido",
+        "valorInssRetido",
+        "valorLiquido",
+        "ibsCbsModo",
+        "finNFSe",
+        "cIndOp",
+        "cstIbsCbs",
+        "cClassTrib",
+        "aliquotaIbs",
+        "aliquotaCbs",
+        "valorIbs",
+        "valorCbs",
+        "erroCodigo",
+        "erroMensagemOriginal",
+        "erroTraduzido",
+        "erroSugestao",
+        "xmlRetencaoAte",
+        "xmlHashSha256",
+        "cancelamentoMotivo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "Serviço ou produto favorito cadastrado pelo MEI com códigos fiscais sugeridos por CNAE.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tipoItem": { "type": "string", "enum": ["servico", "mercadoria"] },
+        "titulo": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "descricao": { "type": "string", "maxLength": 1000 },
+        "valorPadrao": { "type": "number" },
+        "cnaeRelacionado": { "type": "string", "maxLength": 20 },
+        "codigoLc116": { "type": "string", "maxLength": 10 },
+        "codigoNbs": { "type": "string", "maxLength": 20 },
+        "codigoNcm": { "type": "string", "maxLength": 12 },
+        "cfop": { "type": "string", "maxLength": 10 },
+        "csosn": { "type": "string", "maxLength": 10 },
+        "aliquotaIss": { "type": "number" },
+        "cIndOpSugerido": { "type": "string", "maxLength": 10 },
+        "cClassTribSugerido": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "tipoItem",
+        "titulo",
+        "descricao",
+        "valorPadrao",
+        "cnaeRelacionado",
+        "codigoLc116",
+        "codigoNbs",
+        "codigoNcm",
+        "cfop",
+        "csosn",
+        "aliquotaIss",
+        "cIndOpSugerido",
+        "cClassTribSugerido",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Registro imutável de auditoria de eventos críticos e LGPD.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "acao": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "recurso": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "detalhes": { "type": "string", "maxLength": 300 },
+        "ambiente": { "type": "string", "enum": ["homologacao", "producao"] },
+        "criadoEm": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "acao",
+        "recurso",
+        "detalhes",
+        "ambiente",
+        "criadoEm",
+        "createdAt"
+      ]
+    },
+    "DasGuide": {
+      "title": "DasGuide",
+      "description": "Guia mensal DAS-MEI por competência.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "competencia": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "ano": { "type": "number" },
+        "mes": { "type": "number" },
+        "valor": { "type": "number" },
+        "vencimento": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["pending", "paid"] },
+        "dataPagamento": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "competencia",
+        "ano",
+        "mes",
+        "valor",
+        "vencimento",
+        "status",
+        "dataPagamento",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/mei": {
+      "schema": { "$ref": "#/entities/MeiProfile" },
+      "description": "Dados cadastrais do MEI pertencente ao usuário autenticado."
+    },
+    "/users/{userId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Tomadores de serviço (clientes) cadastrados pelo usuário."
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Notas Fiscais de Serviço (NFS-e) e rascunhos do usuário."
+    },
+    "/users/{userId}/das/{dasId}": {
+      "schema": { "$ref": "#/entities/DasGuide" },
+      "description": "Controle mensal de pagamento do DAS-MEI."
+    },
+    "/users/{userId}/catalog/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "Serviços e produtos favoritos do MEI."
+    },
+    "/users/{userId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Logs imutáveis de auditoria e operações LGPD."
+    }
+  }
+}
