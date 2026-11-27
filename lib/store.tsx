@@ -12,26 +12,7 @@ import {
   updateProfile,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
-import {
-  collection,
-  doc,
-  onSnapshot,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  serverTimestamp,
-  query,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
-import {
-  auth,
-  db,
-  googleProvider,
-  handleFirestoreError,
-  OperationType,
-  testFirestoreConnection,
-} from '@/lib/firebase';
+import { auth, googleProvider } from '@/lib/firebase';
 import {
   AuditLogRecord,
   CatalogItemRecord,
@@ -53,7 +34,7 @@ import { EmitFiscalResult } from '@/lib/fiscal-adapter/types';
 
 const LOCAL_STORAGE_KEY = 'notamei_workspace_v2';
 
-interface LocalWorkspaceState {
+interface WorkspaceState {
   profile: MeiProfile | null;
   clients: ClientRecord[];
   catalog: CatalogItemRecord[];
@@ -140,6 +121,15 @@ interface MeiStoreContextValue {
 
 const MeiStoreContext = createContext<MeiStoreContextValue | null>(null);
 
+const EMPTY_WORKSPACE: WorkspaceState = {
+  profile: null,
+  clients: [],
+  catalog: [],
+  invoices: [],
+  dasGuides: [],
+  auditLogs: [],
+};
+
 function generateId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return `${prefix}_${Date.now()}_${rand}`;
@@ -148,12 +138,16 @@ function generateId(prefix: string): string {
 function mapFirebaseAuthError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
   if (msg.includes('auth/operation-not-allowed')) {
-    return 'Login por e-mail/senha ainda não ativado no Firebase Console (Authentication > Sign-in method). Use o Google ou ative o provedor.';
+    return 'Login por e-mail/senha ainda não ativado no projeto. Use o login com Google.';
   }
   if (msg.includes('auth/email-already-in-use')) {
     return 'Este e-mail já está cadastrado. Tente entrar ou recuperar sua senha.';
   }
-  if (msg.includes('auth/invalid-credential') || msg.includes('auth/wrong-password') || msg.includes('auth/user-not-found')) {
+  if (
+    msg.includes('auth/invalid-credential') ||
+    msg.includes('auth/wrong-password') ||
+    msg.includes('auth/user-not-found')
+  ) {
     return 'E-mail ou senha incorretos.';
   }
   if (msg.includes('auth/weak-password')) {
@@ -165,29 +159,37 @@ function mapFirebaseAuthError(err: unknown): string {
   return 'Não foi possível concluir a autenticação. Tente novamente.';
 }
 
+async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Usuário não autenticado.');
+  }
+  const token = await currentUser.getIdToken();
+  const headers = new Headers(init?.headers || {});
+  headers.set('Authorization', `Bearer ${token}`);
+  if (init?.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const res = await fetch(url, { ...init, headers });
+  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
+  if (!res.ok) {
+    throw new Error(data.error || 'Falha na comunicação com o servidor.');
+  }
+  return data;
+}
+
 export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [authRevision, setAuthRevision] = useState(0);
   const [authLoading, setAuthLoading] = useState(true);
   const [dataLoading, setDataLoading] = useState(true);
   const [syncingCloud, setSyncingCloud] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
 
-  const [cloudProfile, setCloudProfile] = useState<MeiProfile | null>(null);
-  const [cloudClients, setCloudClients] = useState<ClientRecord[]>([]);
-  const [cloudCatalog, setCloudCatalog] = useState<CatalogItemRecord[]>([]);
-  const [cloudInvoices, setCloudInvoices] = useState<InvoiceRecord[]>([]);
-  const [cloudDasGuides, setCloudDasGuides] = useState<DasGuideRecord[]>([]);
-  const [cloudAuditLogs, setCloudAuditLogs] = useState<AuditLogRecord[]>([]);
-
-  const [localSnapshot, setLocalSnapshot] = useState<LocalWorkspaceState>({
-    profile: null,
-    clients: [],
-    catalog: [],
-    invoices: [],
-    dasGuides: [],
-    auditLogs: [],
-  });
+  const [cloudState, setCloudState] = useState<WorkspaceState>(EMPTY_WORKSPACE);
+  const [localSnapshot, setLocalSnapshot] = useState<WorkspaceState>(EMPTY_WORKSPACE);
   const [toastMessage, setToastMessage] = useState<{
     text: string;
     type: 'success' | 'error' | 'info';
@@ -200,7 +202,7 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
     }, 4500);
   }, []);
 
-  const persistLocal = useCallback((next: LocalWorkspaceState) => {
+  const persistLocal = useCallback((next: WorkspaceState) => {
     setLocalSnapshot(next);
     if (typeof window !== 'undefined') {
       try {
@@ -212,14 +214,13 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    testFirestoreConnection();
     const timer = window.setTimeout(() => {
       try {
         const raw =
           window.localStorage.getItem(LOCAL_STORAGE_KEY) ||
           window.localStorage.getItem('notamei_workspace_v1');
         if (raw) {
-          const parsed = JSON.parse(raw) as Partial<LocalWorkspaceState>;
+          const parsed = JSON.parse(raw) as Partial<WorkspaceState>;
           setLocalSnapshot({
             profile: parsed.profile || null,
             clients: Array.isArray(parsed.clients) ? parsed.clients : [],
@@ -238,115 +239,79 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthLoading(false);
+      if (firebaseUser?.emailVerified) {
+        setDataLoading(true);
+      } else {
+        setCloudState(EMPTY_WORKSPACE);
+      }
     });
+
     return () => {
       window.clearTimeout(timer);
       unsub();
     };
   }, []);
 
-  // Sync Firestore only when authenticated and email is verified
+  const isEmailVerified = Boolean(user?.emailVerified);
+  const userUid = user?.uid || '';
+
+  const refreshCloudWorkspace = useCallback(async () => {
+    if (!auth.currentUser || !auth.currentUser.emailVerified) return;
+    try {
+      const bundle = await apiRequest<WorkspaceState>('/api/db/workspace', { method: 'GET' });
+      setCloudState({
+        profile: bundle.profile || null,
+        clients: Array.isArray(bundle.clients) ? bundle.clients : [],
+        catalog: Array.isArray(bundle.catalog) ? bundle.catalog : [],
+        invoices: Array.isArray(bundle.invoices) ? bundle.invoices : [],
+        dasGuides: Array.isArray(bundle.dasGuides) ? bundle.dasGuides : [],
+        auditLogs: Array.isArray(bundle.auditLogs) ? bundle.auditLogs : [],
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Não foi possível carregar dados da nuvem.';
+      showToast(message, 'error');
+    } finally {
+      setDataLoading(false);
+    }
+  }, [showToast]);
+
   useEffect(() => {
-    if (authLoading || !user || !user.emailVerified) return;
-
-    const uid = user.uid;
-
-    const profilePath = `users/${uid}/profile/mei`;
-    const unsubProfile = onSnapshot(
-      doc(db, 'users', uid, 'profile', 'mei'),
-      (snap) => {
-        setCloudProfile(snap.exists() ? (snap.data() as MeiProfile) : null);
-      },
-      (err) => handleFirestoreError(err, OperationType.GET, profilePath)
-    );
-
-    const clientsPath = `users/${uid}/clients`;
-    const unsubClients = onSnapshot(
-      query(collection(db, 'users', uid, 'clients'), where('ownerId', '==', uid)),
-      (snap) => {
-        const list: ClientRecord[] = snap.docs.map((d) => ({
-          ...(d.data() as Omit<ClientRecord, 'id'>),
-          id: d.id,
-        }));
-        list.sort((a, b) => a.nomeRazaoSocial.localeCompare(b.nomeRazaoSocial, 'pt-BR'));
-        setCloudClients(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, clientsPath)
-    );
-
-    const catalogPath = `users/${uid}/catalog`;
-    const unsubCatalog = onSnapshot(
-      query(collection(db, 'users', uid, 'catalog'), where('ownerId', '==', uid)),
-      (snap) => {
-        const list: CatalogItemRecord[] = snap.docs.map((d) => ({
-          ...(d.data() as Omit<CatalogItemRecord, 'id'>),
-          id: d.id,
-        }));
-        list.sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
-        setCloudCatalog(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, catalogPath)
-    );
-
-    const invoicesPath = `users/${uid}/invoices`;
-    const unsubInvoices = onSnapshot(
-      query(collection(db, 'users', uid, 'invoices'), where('ownerId', '==', uid)),
-      (snap) => {
-        const list: InvoiceRecord[] = snap.docs.map((d) => ({
-          ...(d.data() as Omit<InvoiceRecord, 'id'>),
-          id: d.id,
-        }));
-        list.sort((a, b) => (b.dataEmissao || '').localeCompare(a.dataEmissao || ''));
-        setCloudInvoices(list);
-        setDataLoading(false);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, invoicesPath)
-    );
-
-    const dasPath = `users/${uid}/das`;
-    const unsubDas = onSnapshot(
-      query(collection(db, 'users', uid, 'das'), where('ownerId', '==', uid)),
-      (snap) => {
-        const list: DasGuideRecord[] = snap.docs.map((d) => ({
-          ...(d.data() as Omit<DasGuideRecord, 'id'>),
-          id: d.id,
-        }));
-        setCloudDasGuides(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, dasPath)
-    );
-
-    const auditPath = `users/${uid}/auditLogs`;
-    const unsubAudit = onSnapshot(
-      query(collection(db, 'users', uid, 'auditLogs'), where('ownerId', '==', uid)),
-      (snap) => {
-        const list: AuditLogRecord[] = snap.docs.map((d) => ({
-          ...(d.data() as Omit<AuditLogRecord, 'id'>),
-          id: d.id,
-        }));
-        list.sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
-        setCloudAuditLogs(list.slice(0, 50));
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, auditPath)
-    );
+    if (authLoading || !userUid || !isEmailVerified) return;
+    let cancelled = false;
+    apiRequest<WorkspaceState>('/api/db/workspace', { method: 'GET' })
+      .then((bundle) => {
+        if (cancelled) return;
+        setCloudState({
+          profile: bundle.profile || null,
+          clients: Array.isArray(bundle.clients) ? bundle.clients : [],
+          catalog: Array.isArray(bundle.catalog) ? bundle.catalog : [],
+          invoices: Array.isArray(bundle.invoices) ? bundle.invoices : [],
+          dasGuides: Array.isArray(bundle.dasGuides) ? bundle.dasGuides : [],
+          auditLogs: Array.isArray(bundle.auditLogs) ? bundle.auditLogs : [],
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const message =
+          err instanceof Error ? err.message : 'Não foi possível carregar dados da nuvem.';
+        showToast(message, 'error');
+      })
+      .finally(() => {
+        if (!cancelled) setDataLoading(false);
+      });
 
     return () => {
-      unsubProfile();
-      unsubClients();
-      unsubCatalog();
-      unsubInvoices();
-      unsubDas();
-      unsubAudit();
+      cancelled = true;
     };
-  }, [user, authLoading]);
+  }, [authLoading, userUid, isEmailVerified, authRevision, showToast]);
 
   const isCloudSynced = Boolean(user && user.emailVerified);
-  const profile = isCloudSynced ? cloudProfile : localSnapshot.profile;
-  const clients = isCloudSynced ? cloudClients : localSnapshot.clients;
-  const catalog = isCloudSynced ? cloudCatalog : localSnapshot.catalog;
-  const invoices = isCloudSynced ? cloudInvoices : localSnapshot.invoices;
-  const dasGuides = isCloudSynced ? cloudDasGuides : localSnapshot.dasGuides;
-  const auditLogs = isCloudSynced ? cloudAuditLogs : localSnapshot.auditLogs;
+  const profile = isCloudSynced ? cloudState.profile : localSnapshot.profile;
+  const clients = isCloudSynced ? cloudState.clients : localSnapshot.clients;
+  const catalog = isCloudSynced ? cloudState.catalog : localSnapshot.catalog;
+  const invoices = isCloudSynced ? cloudState.invoices : localSnapshot.invoices;
+  const dasGuides = isCloudSynced ? cloudState.dasGuides : localSnapshot.dasGuides;
+  const auditLogs = isCloudSynced ? cloudState.auditLogs : localSnapshot.auditLogs;
 
   const hasLocalPendingSync = useMemo(() => {
     if (!isCloudSynced) return false;
@@ -368,7 +333,7 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
       const cleanRecurso = recurso.slice(0, 60);
       const cleanDetalhes = detalhes.slice(0, 300);
 
-      if (!user || !user.emailVerified) {
+      if (!isCloudSynced || !user) {
         const entry: AuditLogRecord = {
           id: logId,
           ownerId: 'local',
@@ -392,22 +357,25 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const path = `users/${user.uid}/auditLogs/${logId}`;
       try {
-        await setDoc(doc(db, 'users', user.uid, 'auditLogs', logId), {
-          ownerId: user.uid,
-          acao: cleanAcao,
-          recurso: cleanRecurso,
-          detalhes: cleanDetalhes,
-          ambiente,
-          criadoEm: nowIso,
-          createdAt: serverTimestamp(),
+        const created = await apiRequest<AuditLogRecord>('/api/db/audit', {
+          method: 'POST',
+          body: JSON.stringify({
+            acao: cleanAcao,
+            recurso: cleanRecurso,
+            detalhes: cleanDetalhes,
+            ambiente,
+          }),
         });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, path);
+        setCloudState((prev) => ({
+          ...prev,
+          auditLogs: [created, ...prev.auditLogs].slice(0, 50),
+        }));
+      } catch {
+        // Falha silenciosa em trilha secundária para manter UX isolada
       }
     },
-    [user, profile?.fiscalAmbiente]
+    [isCloudSynced, user, profile?.fiscalAmbiente]
   );
 
   const signInWithGoogle = useCallback(async () => {
@@ -429,7 +397,10 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
         setAuthModalOpen(false);
         if (!cred.user.emailVerified) {
-          showToast('Entre na sua caixa de entrada para confirmar o e-mail antes da sincronização.', 'info');
+          showToast(
+            'Entre na sua caixa de entrada para confirmar o e-mail antes da sincronização.',
+            'info'
+          );
         } else {
           showToast('Login realizado com sucesso!', 'success');
         }
@@ -488,197 +459,52 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
   const refreshAuthUser = useCallback(async () => {
     if (!auth.currentUser) return;
     await auth.currentUser.reload();
-    setUser(auth.currentUser ? { ...auth.currentUser } : null);
-    if (auth.currentUser?.emailVerified) {
+    setUser(auth.currentUser);
+    if (auth.currentUser.emailVerified) {
+      setDataLoading(true);
+      setAuthRevision((prev) => prev + 1);
       showToast('E-mail verificado! Sincronização em nuvem liberada.', 'success');
     } else {
+      setAuthRevision((prev) => prev + 1);
       showToast('O link de confirmação ainda não foi clicado.', 'info');
     }
   }, [showToast]);
 
   const signOut = useCallback(async () => {
     await firebaseSignOut(auth);
+    setCloudState(EMPTY_WORKSPACE);
     showToast('Sessão encerrada.', 'info');
   }, [showToast]);
 
   const syncLocalToCloud = useCallback(async () => {
     if (!user || !user.emailVerified) return;
     setSyncingCloud(true);
-    const uid = user.uid;
     try {
-      const batch = writeBatch(db);
-
-      if (localSnapshot.profile && !profile) {
-        const p = localSnapshot.profile;
-        batch.set(doc(db, 'users', uid, 'profile', 'mei'), {
-          ownerId: uid,
-          cnpj: cleanDigits(p.cnpj).slice(0, 14),
-          razaoSocial: p.razaoSocial.slice(0, 160),
-          nomeFantasia: (p.nomeFantasia || '').slice(0, 120),
-          inscricaoMunicipal: (p.inscricaoMunicipal || '').slice(0, 30),
-          cnaePrincipal: (p.cnaePrincipal || '').slice(0, 20),
-          atividadeDescricao: (p.atividadeDescricao || '').slice(0, 200),
-          municipio: p.municipio.slice(0, 100),
-          uf: p.uf.toUpperCase().slice(0, 2),
-          codigoMunicipioIbge: cleanDigits(p.codigoMunicipioIbge || '3550308').padStart(7, '0').slice(0, 7),
-          cep: (p.cep || '').slice(0, 9),
-          logradouro: (p.logradouro || '').slice(0, 160),
-          numero: (p.numero || '').slice(0, 20),
-          bairro: (p.bairro || '').slice(0, 100),
-          email: (p.email || '').slice(0, 160),
-          telefone: (p.telefone || '').slice(0, 25),
-          enquadramento: p.enquadramento,
-          mesAberturaAno: p.mesAberturaAno || 1,
-          proximoNumeroNfse: p.proximoNumeroNfse || 1,
-          fiscalAmbiente: p.fiscalAmbiente || 'homologacao',
-          fiscalProvedor: p.fiscalProvedor || 'sandbox_homologacao',
-          certificadoA1Configurado: Boolean(p.certificadoA1Configurado),
-          certificadoA1Titular: (p.certificadoA1Titular || '').slice(0, 100),
-          certificadoA1Validade: (p.certificadoA1Validade || '').slice(0, 20),
-          lgpdConsentimentoEm: (p.lgpdConsentimentoEm || new Date().toISOString()).slice(0, 40),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      for (const c of localSnapshot.clients) {
-        const safeId = c.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
-        batch.set(doc(db, 'users', uid, 'clients', safeId), {
-          ownerId: uid,
-          tipoDocumento: c.tipoDocumento,
-          documento: cleanDigits(c.documento).slice(0, 14),
-          nomeRazaoSocial: c.nomeRazaoSocial.slice(0, 160),
-          nomeFantasia: (c.nomeFantasia || '').slice(0, 120),
-          email: (c.email || '').slice(0, 160),
-          telefone: (c.telefone || '').slice(0, 25),
-          cep: (c.cep || '').slice(0, 9),
-          logradouro: (c.logradouro || '').slice(0, 160),
-          numero: (c.numero || '').slice(0, 20),
-          complemento: (c.complemento || '').slice(0, 80),
-          bairro: (c.bairro || '').slice(0, 100),
-          municipio: (c.municipio || '').slice(0, 100),
-          uf: (c.uf || '').toUpperCase().slice(0, 2),
-          codigoMunicipioIbge: (c.codigoMunicipioIbge || '').slice(0, 7),
-          ultimoServicoDescricao: (c.ultimoServicoDescricao || '').slice(0, 500),
-          ultimoCodigoLc116: (c.ultimoCodigoLc116 || '').slice(0, 10),
-          ultimoValor: Number(c.ultimoValor) || 0,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      for (const item of localSnapshot.catalog) {
-        const safeId = item.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
-        batch.set(doc(db, 'users', uid, 'catalog', safeId), {
-          ownerId: uid,
-          tipoItem: item.tipoItem,
-          titulo: item.titulo.slice(0, 120),
-          descricao: (item.descricao || '').slice(0, 1000),
-          valorPadrao: Math.max(0, Number(item.valorPadrao) || 0),
-          cnaeRelacionado: (item.cnaeRelacionado || '').slice(0, 20),
-          codigoLc116: (item.codigoLc116 || '').slice(0, 10),
-          codigoNbs: (item.codigoNbs || '').slice(0, 20),
-          codigoNcm: (item.codigoNcm || '').slice(0, 12),
-          cfop: (item.cfop || '').slice(0, 10),
-          csosn: (item.csosn || '').slice(0, 10),
-          aliquotaIss: Math.min(5, Math.max(0, Number(item.aliquotaIss) || 0)),
-          cIndOpSugerido: (item.cIndOpSugerido || '100301').slice(0, 10),
-          cClassTribSugerido: (item.cClassTribSugerido || '000001').slice(0, 10),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      for (const inv of localSnapshot.invoices) {
-        if (inv.status === 'cancelled') continue;
-        const safeId = inv.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
-        batch.set(doc(db, 'users', uid, 'invoices', safeId), {
-          ownerId: uid,
-          numeroNfse: inv.numeroNfse,
-          serieDps: inv.serieDps || '1',
-          numeroDps: inv.numeroDps || 1,
-          chaveAcesso: (inv.chaveAcesso || '').slice(0, 60),
-          codigoVerificacao: (inv.codigoVerificacao || '').slice(0, 20),
-          status: inv.status,
-          tipoDocumentoFiscal: inv.tipoDocumentoFiscal || 'NFSe',
-          ambiente: inv.ambiente || 'homologacao',
-          provedorFiscal: inv.provedorFiscal || 'sandbox_homologacao',
-          competencia: inv.competencia,
-          dataEmissao: inv.dataEmissao.slice(0, 40),
-          tomadorId: (inv.tomadorId || '').slice(0, 128),
-          tomadorTipoDoc: inv.tomadorTipoDoc,
-          tomadorDocumento: cleanDigits(inv.tomadorDocumento).slice(0, 14),
-          tomadorNome: inv.tomadorNome.slice(0, 160),
-          tomadorEmail: (inv.tomadorEmail || '').slice(0, 160),
-          tomadorEndereco: (inv.tomadorEndereco || '').slice(0, 240),
-          tomadorMunicipio: (inv.tomadorMunicipio || '').slice(0, 100),
-          tomadorUf: (inv.tomadorUf || '').toUpperCase().slice(0, 2),
-          codigoLc116: inv.codigoLc116.slice(0, 10),
-          codigoNbs: (inv.codigoNbs || '').slice(0, 20),
-          atividadeTitulo: (inv.atividadeTitulo || '').slice(0, 160),
-          discriminacao: inv.discriminacao.slice(0, 2000),
-          valorServicos: inv.valorServicos,
-          descontoIncondicionado: inv.descontoIncondicionado,
-          aliquotaIss: inv.aliquotaIss,
-          issRetido: inv.issRetido,
-          inssRetido: inv.inssRetido,
-          valorIssRetido: inv.valorIssRetido,
-          valorInssRetido: inv.valorInssRetido,
-          valorLiquido: inv.valorLiquido,
-          ibsCbsModo: inv.ibsCbsModo || 'dispensado_mei',
-          finNFSe: inv.finNFSe || '0',
-          cIndOp: (inv.cIndOp || '100301').slice(0, 10),
-          cstIbsCbs: (inv.cstIbsCbs || '410').slice(0, 6),
-          cClassTrib: (inv.cClassTrib || '410001').slice(0, 10),
-          aliquotaIbs: Number(inv.aliquotaIbs) || 0,
-          aliquotaCbs: Number(inv.aliquotaCbs) || 0,
-          valorIbs: Number(inv.valorIbs) || 0,
-          valorCbs: Number(inv.valorCbs) || 0,
-          erroCodigo: (inv.erroCodigo || '').slice(0, 40),
-          erroMensagemOriginal: (inv.erroMensagemOriginal || '').slice(0, 500),
-          erroTraduzido: (inv.erroTraduzido || '').slice(0, 500),
-          erroSugestao: (inv.erroSugestao || '').slice(0, 500),
-          xmlRetencaoAte: (inv.xmlRetencaoAte || '').slice(0, 20),
-          xmlHashSha256: (inv.xmlHashSha256 || '').slice(0, 128),
-          cancelamentoMotivo: '',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      for (const das of localSnapshot.dasGuides) {
-        const safeId = das.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
-        batch.set(doc(db, 'users', uid, 'das', safeId), {
-          ownerId: uid,
-          competencia: das.competencia,
-          ano: das.ano,
-          mes: das.mes,
-          valor: das.valor,
-          vencimento: das.vencimento,
-          status: das.status,
-          dataPagamento: das.dataPagamento || '',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      await batch.commit();
-      persistLocal({
-        profile: null,
-        clients: [],
-        catalog: [],
-        invoices: [],
-        dasGuides: [],
-        auditLogs: [],
+      const updated = await apiRequest<WorkspaceState>('/api/db/workspace', {
+        method: 'POST',
+        body: JSON.stringify({
+          profile: localSnapshot.profile,
+          clients: localSnapshot.clients,
+          catalog: localSnapshot.catalog,
+          invoices: localSnapshot.invoices.filter((inv) => inv.status !== 'cancelled'),
+          dasGuides: localSnapshot.dasGuides,
+          overwriteProfile: false,
+          auditAction: 'SINCRONIZAR_NUVEM',
+          auditDetails: 'Dados locais importados para conta autenticada',
+        }),
       });
-      await recordAuditLog('SINCRONIZAR_NUVEM', 'workspace', 'Dados locais importados para conta autenticada');
+      setCloudState(updated);
+      persistLocal(EMPTY_WORKSPACE);
       showToast('Dados locais importados para sua conta com sucesso!', 'success');
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+      showToast(
+        err instanceof Error ? err.message : 'Falha ao importar dados locais para a nuvem.',
+        'error'
+      );
     } finally {
       setSyncingCloud(false);
     }
-  }, [user, localSnapshot, profile, persistLocal, recordAuditLog, showToast]);
+  }, [user, localSnapshot, persistLocal, showToast]);
 
   const saveMeiProfile = useCallback(
     async (data: Omit<MeiProfile, 'ownerId'>) => {
@@ -737,56 +563,31 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const path = `users/${user.uid}/profile/mei`;
-      const ref = doc(db, 'users', user.uid, 'profile', 'mei');
       try {
-        if (profile) {
-          await updateDoc(ref, {
-            cnpj: normalized.cnpj,
-            razaoSocial: normalized.razaoSocial,
-            nomeFantasia: normalized.nomeFantasia,
-            inscricaoMunicipal: normalized.inscricaoMunicipal,
-            cnaePrincipal: normalized.cnaePrincipal,
-            atividadeDescricao: normalized.atividadeDescricao,
-            municipio: normalized.municipio,
-            uf: normalized.uf,
-            codigoMunicipioIbge: normalized.codigoMunicipioIbge,
-            cep: normalized.cep,
-            logradouro: normalized.logradouro,
-            numero: normalized.numero,
-            bairro: normalized.bairro,
-            email: normalized.email,
-            telefone: normalized.telefone,
-            enquadramento: normalized.enquadramento,
-            mesAberturaAno: normalized.mesAberturaAno,
-            proximoNumeroNfse: normalized.proximoNumeroNfse,
-            fiscalAmbiente: normalized.fiscalAmbiente,
-            fiscalProvedor: normalized.fiscalProvedor,
-            certificadoA1Configurado: normalized.certificadoA1Configurado,
-            certificadoA1Titular: normalized.certificadoA1Titular,
-            certificadoA1Validade: normalized.certificadoA1Validade,
-            lgpdConsentimentoEm: normalized.lgpdConsentimentoEm,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await setDoc(ref, {
-            ...normalized,
-            ownerId: user.uid,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-        await recordAuditLog(
-          'ATUALIZAR_PERFIL',
-          'MeiProfile',
-          `CNPJ ${normalized.cnpj} · Ambiente ${normalized.fiscalAmbiente}`
-        );
+        const saved = await apiRequest<MeiProfile>('/api/db/profile', {
+          method: 'PUT',
+          body: JSON.stringify(normalized),
+        });
+        setCloudState((prev) => ({ ...prev, profile: saved }));
+        await refreshCloudWorkspace();
         showToast('Dados do seu MEI atualizados na nuvem.', 'success');
       } catch (err) {
-        handleFirestoreError(err, profile ? OperationType.UPDATE : OperationType.CREATE, path);
+        showToast(
+          err instanceof Error ? err.message : 'Erro ao salvar perfil do MEI.',
+          'error'
+        );
       }
     },
-    [isCloudSynced, user, profile, localSnapshot, persistLocal, recordAuditLog, showToast]
+    [
+      isCloudSynced,
+      user,
+      profile,
+      localSnapshot,
+      persistLocal,
+      recordAuditLog,
+      refreshCloudWorkspace,
+      showToast,
+    ]
   );
 
   const upsertClient = useCallback(
@@ -825,45 +626,25 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         return normalized;
       }
 
-      const path = `users/${user.uid}/clients/${clientId}`;
-      const ref = doc(db, 'users', user.uid, 'clients', clientId);
       const exists = clients.some((c) => c.id === clientId);
       try {
-        if (exists) {
-          await updateDoc(ref, {
-            tipoDocumento: normalized.tipoDocumento,
-            documento: normalized.documento,
-            nomeRazaoSocial: normalized.nomeRazaoSocial,
-            nomeFantasia: normalized.nomeFantasia,
-            email: normalized.email,
-            telefone: normalized.telefone,
-            cep: normalized.cep,
-            logradouro: normalized.logradouro,
-            numero: normalized.numero,
-            complemento: normalized.complemento,
-            bairro: normalized.bairro,
-            municipio: normalized.municipio,
-            uf: normalized.uf,
-            codigoMunicipioIbge: normalized.codigoMunicipioIbge,
-            ultimoServicoDescricao: normalized.ultimoServicoDescricao,
-            ultimoCodigoLc116: normalized.ultimoCodigoLc116,
-            ultimoValor: normalized.ultimoValor,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          const { id: _ignored, ...payload } = normalized;
-          void _ignored;
-          await setDoc(ref, {
-            ...payload,
-            ownerId: user.uid,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
+        const saved = await apiRequest<ClientRecord>('/api/db/clients', {
+          method: 'POST',
+          body: JSON.stringify(normalized),
+        });
+        setCloudState((prev) => {
+          const next = exists
+            ? prev.clients.map((c) => (c.id === saved.id ? saved : c))
+            : [...prev.clients, saved];
+          next.sort((a, b) => a.nomeRazaoSocial.localeCompare(b.nomeRazaoSocial, 'pt-BR'));
+          return { ...prev, clients: next };
+        });
         showToast(exists ? 'Tomador atualizado.' : 'Tomador salvo na sua base.', 'success');
-        return normalized;
+        return saved;
       } catch (err) {
-        handleFirestoreError(err, exists ? OperationType.UPDATE : OperationType.CREATE, path);
+        const message = err instanceof Error ? err.message : 'Erro ao salvar tomador.';
+        showToast(message, 'error');
+        throw err;
       }
     },
     [isCloudSynced, user, clients, localSnapshot, persistLocal, showToast]
@@ -880,12 +661,17 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const path = `users/${user.uid}/clients/${clientId}`;
       try {
-        await deleteDoc(doc(db, 'users', user.uid, 'clients', clientId));
+        await apiRequest(`/api/db/clients?id=${encodeURIComponent(clientId)}`, {
+          method: 'DELETE',
+        });
+        setCloudState((prev) => ({
+          ...prev,
+          clients: prev.clients.filter((c) => c.id !== clientId),
+        }));
         showToast('Tomador removido.', 'info');
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, path);
+        showToast(err instanceof Error ? err.message : 'Erro ao remover tomador.', 'error');
       }
     },
     [isCloudSynced, user, localSnapshot, persistLocal, showToast]
@@ -925,41 +711,25 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         return normalized;
       }
 
-      const path = `users/${user.uid}/catalog/${itemId}`;
-      const ref = doc(db, 'users', user.uid, 'catalog', itemId);
       const exists = catalog.some((i) => i.id === itemId);
       try {
-        if (exists) {
-          await updateDoc(ref, {
-            tipoItem: normalized.tipoItem,
-            titulo: normalized.titulo,
-            descricao: normalized.descricao,
-            valorPadrao: normalized.valorPadrao,
-            cnaeRelacionado: normalized.cnaeRelacionado,
-            codigoLc116: normalized.codigoLc116,
-            codigoNbs: normalized.codigoNbs,
-            codigoNcm: normalized.codigoNcm,
-            cfop: normalized.cfop,
-            csosn: normalized.csosn,
-            aliquotaIss: normalized.aliquotaIss,
-            cIndOpSugerido: normalized.cIndOpSugerido,
-            cClassTribSugerido: normalized.cClassTribSugerido,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          const { id: _ignored, ...payload } = normalized;
-          void _ignored;
-          await setDoc(ref, {
-            ...payload,
-            ownerId: user.uid,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
+        const saved = await apiRequest<CatalogItemRecord>('/api/db/catalog', {
+          method: 'POST',
+          body: JSON.stringify(normalized),
+        });
+        setCloudState((prev) => {
+          const next = exists
+            ? prev.catalog.map((i) => (i.id === saved.id ? saved : i))
+            : [...prev.catalog, saved];
+          next.sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
+          return { ...prev, catalog: next };
+        });
         showToast(exists ? 'Favorito atualizado.' : 'Favorito salvo na nuvem.', 'success');
-        return normalized;
+        return saved;
       } catch (err) {
-        handleFirestoreError(err, exists ? OperationType.UPDATE : OperationType.CREATE, path);
+        const message = err instanceof Error ? err.message : 'Erro ao salvar favorito.';
+        showToast(message, 'error');
+        throw err;
       }
     },
     [isCloudSynced, user, catalog, localSnapshot, persistLocal, showToast]
@@ -976,12 +746,17 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const path = `users/${user.uid}/catalog/${itemId}`;
       try {
-        await deleteDoc(doc(db, 'users', user.uid, 'catalog', itemId));
+        await apiRequest(`/api/db/catalog?id=${encodeURIComponent(itemId)}`, {
+          method: 'DELETE',
+        });
+        setCloudState((prev) => ({
+          ...prev,
+          catalog: prev.catalog.filter((i) => i.id !== itemId),
+        }));
         showToast('Item removido dos favoritos.', 'info');
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, path);
+        showToast(err instanceof Error ? err.message : 'Erro ao remover item.', 'error');
       }
     },
     [isCloudSynced, user, localSnapshot, persistLocal, showToast]
@@ -1007,7 +782,8 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         Math.round((baseCalculo - valorIssRetido - valorInssRetido) * 100) / 100
       );
 
-      const nextNum = profile?.proximoNumeroNfse || invoices.filter((i) => i.numeroNfse > 0).length + 1;
+      const nextNum =
+        profile?.proximoNumeroNfse || invoices.filter((i) => i.numeroNfse > 0).length + 1;
       const nowIso = new Date().toISOString();
 
       const ibsCbsModo = input.ibsCbsModo || 'dispensado_mei';
@@ -1140,14 +916,15 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
               status: 'error',
               numeroNfse: 0,
               erroCodigo: (adapterRes.errorCode || 'E0000').slice(0, 40),
-              erroMensagemOriginal: (adapterRes.errorRawMessage || 'Falha de transmissão').slice(0, 500),
+              erroMensagemOriginal: (adapterRes.errorRawMessage || 'Falha de transmissão').slice(
+                0,
+                500
+              ),
               erroTraduzido: (
-                adapterRes.errorTranslated ||
-                'O órgão emissor recusou a transmissão desta nota.'
+                adapterRes.errorTranslated || 'O órgão emissor recusou a transmissão desta nota.'
               ).slice(0, 500),
               erroSugestao: (
-                adapterRes.errorSuggestion ||
-                'Revise os dados cadastrais e tente reenviar.'
+                adapterRes.errorSuggestion || 'Revise os dados cadastrais e tente reenviar.'
               ).slice(0, 500),
             };
           }
@@ -1211,83 +988,49 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         } else if (isDraft) {
           showToast('Rascunho salvo com sucesso.', 'success');
         } else {
-          showToast(`${record.tipoDocumentoFiscal} Nº ${String(record.numeroNfse).padStart(4, '0')} autorizada (${ambiente})!`, 'success');
-        }
-        return record;
-      }
-
-      const path = `users/${user.uid}/invoices/${invoiceId}`;
-      const invRef = doc(db, 'users', user.uid, 'invoices', invoiceId);
-      const isEditingExisting = Boolean(input.draftId && invoices.some((i) => i.id === input.draftId));
-
-      try {
-        const { id: _ignored, ...payload } = record;
-        void _ignored;
-
-        if (isEditingExisting) {
-          await updateDoc(invRef, {
-            ...payload,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await setDoc(invRef, {
-            ...payload,
-            ownerId: user.uid,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-
-        if (record.status === 'authorized' && profile) {
-          await updateDoc(doc(db, 'users', user.uid, 'profile', 'mei'), {
-            proximoNumeroNfse: nextNum + 1,
-            updatedAt: serverTimestamp(),
-          });
-        }
-
-        if (
-          record.status === 'authorized' &&
-          input.tomadorId &&
-          clients.some((c) => c.id === input.tomadorId)
-        ) {
-          await updateDoc(doc(db, 'users', user.uid, 'clients', input.tomadorId), {
-            ultimoServicoDescricao: record.discriminacao.slice(0, 500),
-            ultimoCodigoLc116: record.codigoLc116,
-            ultimoValor: record.valorServicos,
-            updatedAt: serverTimestamp(),
-          });
-        }
-
-        await recordAuditLog(
-          record.status === 'authorized'
-            ? 'EMISSAO_AUTORIZADA'
-            : record.status === 'error'
-            ? 'EMISSAO_REJEITADA'
-            : 'RASCUNHO_SALVO',
-          record.tipoDocumentoFiscal || 'NFSe',
-          `${record.tomadorNome} · ${record.erroCodigo || `Nº ${record.numeroNfse}`}`
-        );
-
-        if (record.status === 'error') {
-          showToast(record.erroTraduzido || 'Nota rejeitada pelo órgão fiscal.', 'error');
-        } else if (isDraft) {
-          showToast('Rascunho salvo com sucesso.', 'success');
-        } else {
           showToast(
-            `${record.tipoDocumentoFiscal} Nº ${String(record.numeroNfse).padStart(4, '0')} emitida e arquivada (5 anos)!`,
+            `${record.tipoDocumentoFiscal} Nº ${String(record.numeroNfse).padStart(4, '0')} autorizada (${ambiente})!`,
             'success'
           );
         }
         return record;
+      }
+
+      try {
+        const saved = await apiRequest<InvoiceRecord>('/api/db/invoices', {
+          method: 'POST',
+          body: JSON.stringify(record),
+        });
+        await refreshCloudWorkspace();
+
+        if (saved.status === 'error') {
+          showToast(saved.erroTraduzido || 'Nota rejeitada pelo órgão fiscal.', 'error');
+        } else if (isDraft) {
+          showToast('Rascunho salvo com sucesso.', 'success');
+        } else {
+          showToast(
+            `${saved.tipoDocumentoFiscal} Nº ${String(saved.numeroNfse).padStart(4, '0')} emitida e arquivada (5 anos)!`,
+            'success'
+          );
+        }
+        return saved;
       } catch (err) {
-        handleFirestoreError(
-          err,
-          isEditingExisting ? OperationType.UPDATE : OperationType.CREATE,
-          path
-        );
+        const message = err instanceof Error ? err.message : 'Erro ao salvar nota fiscal.';
+        showToast(message, 'error');
+        throw err;
       }
     },
-    [isCloudSynced, user, profile, invoices, clients, localSnapshot, persistLocal, recordAuditLog, showToast]
+    [
+      isCloudSynced,
+      user,
+      profile,
+      invoices,
+      localSnapshot,
+      persistLocal,
+      recordAuditLog,
+      refreshCloudWorkspace,
+      showToast,
+    ]
   );
 
   const cancelInvoice = useCallback(
@@ -1310,20 +1053,18 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const path = `users/${user.uid}/invoices/${invoiceId}`;
       try {
-        await updateDoc(doc(db, 'users', user.uid, 'invoices', invoiceId), {
-          status: 'cancelled',
-          cancelamentoMotivo: cleanMotivo,
-          updatedAt: serverTimestamp(),
+        await apiRequest('/api/db/invoices', {
+          method: 'PATCH',
+          body: JSON.stringify({ id: invoiceId, motivo: cleanMotivo }),
         });
-        await recordAuditLog('CANCELAMENTO_NOTA', 'Invoice', `Nota ${invoiceId} cancelada`);
+        await refreshCloudWorkspace();
         showToast('Nota fiscal cancelada definitivamente.', 'info');
       } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, path);
+        showToast(err instanceof Error ? err.message : 'Erro ao cancelar nota fiscal.', 'error');
       }
     },
-    [isCloudSynced, user, localSnapshot, persistLocal, recordAuditLog, showToast]
+    [isCloudSynced, user, localSnapshot, persistLocal, recordAuditLog, refreshCloudWorkspace, showToast]
   );
 
   const deleteDraftInvoice = useCallback(
@@ -1337,12 +1078,17 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const path = `users/${user.uid}/invoices/${invoiceId}`;
       try {
-        await deleteDoc(doc(db, 'users', user.uid, 'invoices', invoiceId));
+        await apiRequest(`/api/db/invoices?id=${encodeURIComponent(invoiceId)}`, {
+          method: 'DELETE',
+        });
+        setCloudState((prev) => ({
+          ...prev,
+          invoices: prev.invoices.filter((inv) => inv.id !== invoiceId),
+        }));
         showToast('Registro excluído.', 'info');
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, path);
+        showToast(err instanceof Error ? err.message : 'Erro ao excluir registro.', 'error');
       }
     },
     [isCloudSynced, user, localSnapshot, persistLocal, showToast]
@@ -1383,36 +1129,28 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const path = `users/${user.uid}/das/${competencia}`;
-      const ref = doc(db, 'users', user.uid, 'das', competencia);
       try {
-        if (existing) {
-          await updateDoc(ref, {
-            status: newStatus,
-            dataPagamento,
-            valor: existing.valor || dasCalc.total,
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await setDoc(ref, {
-            ownerId: user.uid,
-            competencia,
-            ano,
-            mes,
-            valor: dasCalc.total,
-            vencimento,
-            status: newStatus,
-            dataPagamento,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
+        const updated = await apiRequest<DasGuideRecord>('/api/db/das', {
+          method: 'POST',
+          body: JSON.stringify({ ano, mes }),
+        });
+        setCloudState((prev) => {
+          const exists = prev.dasGuides.some((d) => d.competencia === updated.competencia);
+          return {
+            ...prev,
+            dasGuides: exists
+              ? prev.dasGuides.map((d) => (d.competencia === updated.competencia ? updated : d))
+              : [...prev.dasGuides, updated],
+          };
+        });
         showToast(
-          newStatus === 'paid' ? `DAS ${competencia} marcado como pago.` : `DAS ${competencia} reaberto.`,
+          updated.status === 'paid'
+            ? `DAS ${competencia} marcado como pago.`
+            : `DAS ${competencia} reaberto.`,
           'success'
         );
       } catch (err) {
-        handleFirestoreError(err, existing ? OperationType.UPDATE : OperationType.CREATE, path);
+        showToast(err instanceof Error ? err.message : 'Erro ao atualizar guia DAS.', 'error');
       }
     },
     [isCloudSynced, user, dasGuides, profile, localSnapshot, persistLocal, showToast]
@@ -1421,7 +1159,8 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
   const exportAllUserDataJson = useCallback(async () => {
     const bundle = {
       exportedAt: new Date().toISOString(),
-      lgpdNotice: 'Exportação de dados pessoais e fiscais conforme Art. 18, V da LGPD (Lei 13.709/2018).',
+      lgpdNotice:
+        'Exportação de dados pessoais e fiscais conforme Art. 18, V da LGPD (Lei 13.709/2018).',
       profile,
       clients,
       catalog,
@@ -1440,7 +1179,11 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    await recordAuditLog('LGPD_EXPORTACAO', 'Usuario', 'Exportação JSON completa solicitada pelo titular');
+    await recordAuditLog(
+      'LGPD_EXPORTACAO',
+      'Usuario',
+      'Exportação JSON completa solicitada pelo titular'
+    );
     showToast('Seus dados foram exportados em formato JSON (LGPD).', 'success');
   }, [profile, clients, catalog, invoices, dasGuides, auditLogs, recordAuditLog, showToast]);
 
@@ -1510,20 +1253,17 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    await recordAuditLog('ARQUIVO_XML_5ANOS', 'Invoice', `Download pacote com ${records.length} XML(s)`);
+    await recordAuditLog(
+      'ARQUIVO_XML_5ANOS',
+      'Invoice',
+      `Download pacote com ${records.length} XML(s)`
+    );
     showToast(`Pacote com ${records.length} XML(s) e hashes SHA-256 baixado.`, 'success');
   }, [invoices, profile, recordAuditLog, showToast]);
 
   const deleteAllUserData = useCallback(async () => {
     if (!isCloudSynced || !user) {
-      persistLocal({
-        profile: null,
-        clients: [],
-        catalog: [],
-        invoices: [],
-        dasGuides: [],
-        auditLogs: [],
-      });
+      persistLocal(EMPTY_WORKSPACE);
       if (typeof window !== 'undefined') {
         window.localStorage.removeItem(LOCAL_STORAGE_KEY);
         window.localStorage.removeItem('notamei_workspace_v1');
@@ -1532,20 +1272,11 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const uid = user.uid;
     try {
-      const batch = writeBatch(db);
-      if (profile) batch.delete(doc(db, 'users', uid, 'profile', 'mei'));
-      for (const c of clients) batch.delete(doc(db, 'users', uid, 'clients', c.id));
-      for (const item of catalog) batch.delete(doc(db, 'users', uid, 'catalog', item.id));
-      for (const das of dasGuides) batch.delete(doc(db, 'users', uid, 'das', das.id));
-      for (const inv of invoices) {
-        if (inv.status === 'draft' || inv.status === 'error') {
-          batch.delete(doc(db, 'users', uid, 'invoices', inv.id));
-        }
-      }
-      for (const log of auditLogs) batch.delete(doc(db, 'users', uid, 'auditLogs', log.id));
-      await batch.commit();
+      const remaining = await apiRequest<WorkspaceState>('/api/db/workspace', {
+        method: 'DELETE',
+      });
+      setCloudState(remaining);
       if (typeof window !== 'undefined') {
         window.localStorage.removeItem(LOCAL_STORAGE_KEY);
       }
@@ -1554,9 +1285,12 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
         'info'
       );
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `users/${uid}`);
+      showToast(
+        err instanceof Error ? err.message : 'Erro ao excluir dados pessoais.',
+        'error'
+      );
     }
-  }, [isCloudSynced, user, profile, clients, catalog, dasGuides, invoices, auditLogs, persistLocal, showToast]);
+  }, [isCloudSynced, user, persistLocal, showToast]);
 
   const loadSampleWorkspace = useCallback(async () => {
     const now = new Date();
@@ -1820,49 +1554,29 @@ export function MeiStoreProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const uid = user.uid;
     try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'users', uid, 'profile', 'mei'), {
-        ...sampleProfile,
-        ownerId: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+      const updated = await apiRequest<WorkspaceState>('/api/db/workspace', {
+        method: 'POST',
+        body: JSON.stringify({
+          profile: sampleProfile,
+          clients: sampleClients,
+          catalog: sampleCatalog,
+          invoices: sampleInvoices,
+          dasGuides: [],
+          overwriteProfile: true,
+          auditAction: 'AMBIENTE_DEMO_CARREGADO',
+          auditDetails: 'Dados de exemplo gravados na nuvem',
+        }),
       });
-      for (const c of sampleClients) {
-        const { id, ...rest } = c;
-        batch.set(doc(db, 'users', uid, 'clients', id), {
-          ...rest,
-          ownerId: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      for (const item of sampleCatalog) {
-        const { id, ...rest } = item;
-        batch.set(doc(db, 'users', uid, 'catalog', id), {
-          ...rest,
-          ownerId: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      for (const inv of sampleInvoices) {
-        const { id, ...rest } = inv;
-        batch.set(doc(db, 'users', uid, 'invoices', id), {
-          ...rest,
-          ownerId: uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      await batch.commit();
-      await recordAuditLog('AMBIENTE_DEMO_CARREGADO', 'Workspace', 'Dados de exemplo gravados na nuvem');
+      setCloudState(updated);
       showToast('Dados de demonstração salvos na sua conta.', 'success');
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+      showToast(
+        err instanceof Error ? err.message : 'Erro ao salvar dados de demonstração.',
+        'error'
+      );
     }
-  }, [isCloudSynced, user, persistLocal, recordAuditLog, showToast]);
+  }, [isCloudSynced, user, persistLocal, showToast]);
 
   return (
     <MeiStoreContext.Provider
